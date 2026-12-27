@@ -19,6 +19,25 @@ Open `http://localhost:5174/`. The final two commands run in separate terminals.
 
 Sports samples are served only by the Vite development preview when `VITE_MARKETPLACE_PREVIEW=true`; the production database schema does not support a sports release type. Sample records and account activity are fictional. The preview does not provide payment settlement or file delivery; it does not publish real products.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e43b6e6d848fd6d770994594ea35a53958e7adf2ce125366f96a598e6863631a -->
+
+## Commercial catalogue preview
+
+Use the [commercial catalogue](../catalogue/MAX-COMMERCIAL-CATALOGUE.md) with the existing local Marketplace D1 binding. If the local schema has not been installed, apply the Marketplace migrations first.
+
+```sh
+npx wrangler d1 migrations apply DB --local --config wrangler.marketplace.toml
+npm run seed:commercial-catalogue:local
+npm run build:marketplace
+npm run dev:marketplace-api -- --local --var ENVIRONMENT:local
+```
+
+The last command serves the built Marketplace and its API at `http://localhost:8788/`. Open **Browse marketplace** for the six preview entries. The local seed accepts no arguments. Repeating it preserves existing rows, and conflicting catalogue keys stop the batch. It creates no approvals, published listings, orders, or downloads. The candidate and supporting portfolio entries are not available for purchase.
+
 ## Owner upload
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 In Portal, sign in with Governor access, open **Marketplace**, and complete **Owner upload**. Enter the details, choose a file up to 128 KiB and confirm the rights statement. Submit it and open **Review submissions** to view the pending entry. A Governor can enter a review note and approve or reject it. Approval records a decision and does not publish a listing. Deploy the owner-upload migration and both Worker updates before using this flow outside the local sandbox; see [Marketplace seller intake](MARKETPLACE_SELLER_INTAKE.md).

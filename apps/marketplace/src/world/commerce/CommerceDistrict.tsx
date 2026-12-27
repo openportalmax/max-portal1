@@ -57,7 +57,7 @@ function Inspection({ slug, returnTo, previewOnly, close, previous, next }: {
           <Suspense fallback={<p role="status">Loading 3D preview…</p>}><ShowroomScene model={model} /></Suspense>
         </SceneBoundary>}
       </>}
-      {item.previewOnly || previewOnly ? <p>Sample preview only; purchasing is unavailable.</p> :
+      {item.previewOnly || previewOnly ? <p>Preview only; purchasing is unavailable.</p> :
         <Link className="button" to={`/product/${encodeURIComponent(item.slug)}`} state={{ worldReturn: returnTo }}>
           Continue to Marketplace product
         </Link>}

@@ -7,14 +7,21 @@ import { acceptOrder, beginCheckout } from "./marketplace-order-acceptance";
 const columns = `r.id,r.slug,r.title,r.summary,r.type,r.price_minor AS priceMinor,r.currency,r.published_at AS publishedAt,
  c.name AS creatorName,c.slug AS creatorSlug`;
 // Enquiry listings are never joined into the payable release or library queries.
-const visibleRelease = "r.withdrawn_at IS NULL AND unixepoch(r.published_at) <= unixepoch('now')";
-const catalog = `(SELECT ${columns},NULL AS revision,NULL AS mediaId
- FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE ${visibleRelease}
- UNION ALL SELECT listing_id,listing_id,title,summary,category,price_minor,currency,published_at,attribution,NULL,revision,media_id
+const catalogueMarker = "r.artifact = 'local-commercial-catalogue:v0.1'";
+const localPreview = `${catalogueMarker} AND EXISTS (
+ SELECT 1 FROM marketplace_offers o WHERE o.release_id=r.id AND o.qualification='preview_only')`;
+const visibleRelease = (local: boolean) => `r.withdrawn_at IS NULL AND (
+ (NOT (${catalogueMarker}) AND unixepoch(r.published_at) <= unixepoch('now'))
+ ${local ? `OR (${localPreview})` : ""})`;
+const releaseColumns = (local: boolean) => `${columns},${local ? catalogueMarker : "0"} AS previewOnly`;
+const catalog = (local: boolean) => `(SELECT ${releaseColumns(local)},NULL AS revision,NULL AS mediaId
+ FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE ${visibleRelease(local)}
+ UNION ALL SELECT listing_id,listing_id,title,summary,category,price_minor,currency,published_at,attribution,NULL,0,revision,media_id
  FROM marketplace_current_listings) r`;
-// Keep the exact legacy release projection for existing catalog consumers.
-function publicItem({ revision, mediaId, ...item }: Record<string, unknown>) {
-  return revision == null ? item : { ...item, revision, mediaId };
+// Keep the exact legacy projection for non-preview releases.
+function publicItem({ revision, mediaId, previewOnly, ...item }: Record<string, unknown>) {
+  if (revision != null) return { ...item, revision, mediaId };
+  return previewOnly === 1 ? { ...item, previewOnly: true } : item;
 }
 const categories: Record<string, string[]> = {
   games: ["game"],
@@ -122,6 +129,7 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
   const url = new URL(request.url), path = url.pathname;
   const auth = await customerAuth(request, env, path);
   if (auth) return auth;
+  const local = env.ENVIRONMENT === "local";
   const category = path.slice("/api/".length);
   if (path === "/api/products" || Object.hasOwn(categories, category)) {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
@@ -134,7 +142,7 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     const types = categories[category];
     const filter = types ? ` AND r.type IN (${types.map(() => "?").join(",")})` : "";
     const items = (await env.DB.prepare(
-      `SELECT * FROM ${catalog} WHERE (r.title LIKE ? OR r.summary LIKE ?)${filter} ORDER BY r.publishedAt DESC,r.id LIMIT ? OFFSET ?`,
+      `SELECT * FROM ${catalog(local)} WHERE (r.title LIKE ? OR r.summary LIKE ?)${filter} ORDER BY r.publishedAt DESC,r.id LIMIT ? OFFSET ?`,
     ).bind(`%${q}%`, `%${q}%`, ...(types ?? []), limit + 1, offset).all()).results;
     return json({ items: items.slice(0, limit).map(publicItem), nextCursor: items.length > limit ? offset + limit : null });
   }
@@ -142,9 +150,9 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
   if (product) {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
     const item = await env.DB.prepare(
-      `SELECT * FROM ${catalog} WHERE r.slug=?`,
+      `SELECT * FROM ${catalog(local)} WHERE r.slug=?`,
     ).bind(product[1]).first<{ id: string; revision?: number }>();
-    if (item?.revision) return json({ ...item, reviews: [] });
+    if (item?.revision) return json({ ...publicItem(item), reviews: [] });
     if (!item) return json({ error: "Product not found" }, 404);
     const reviews = (await env.DB.prepare(
       "SELECT a.name,v.rating,v.body,v.updated_at AS updatedAt FROM marketplace_reviews v JOIN customer_accounts a ON a.id=v.customer_id WHERE v.release_id=? ORDER BY v.updated_at DESC LIMIT 50",
@@ -155,13 +163,13 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
   if (creator) {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
     const profile = await env.DB.prepare(
-      `SELECT c.name,c.slug,c.bio FROM marketplace_creators c WHERE c.slug=? AND EXISTS(SELECT 1 FROM marketplace_releases r WHERE r.creator_id=c.id AND ${visibleRelease})`,
+      `SELECT c.name,c.slug,c.bio FROM marketplace_creators c WHERE c.slug=? AND EXISTS(SELECT 1 FROM marketplace_releases r WHERE r.creator_id=c.id AND ${visibleRelease(local)})`,
     ).bind(creator[1]).first();
     if (!profile) return json({ error: "Creator not found" }, 404);
     const items = (await env.DB.prepare(
-      `SELECT ${columns} FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE c.slug=? AND ${visibleRelease} ORDER BY r.published_at DESC LIMIT 100`,
+      `SELECT ${releaseColumns(local)} FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE c.slug=? AND ${visibleRelease(local)} ORDER BY r.published_at DESC LIMIT 100`,
     ).bind(creator[1]).all()).results;
-    return json({ ...profile, items });
+    return json({ ...profile, items: items.map(publicItem) });
   }
   if (!/^\/api\/(account|library|downloads|orders|reviews|offers)(\/|$)/.test(path))
     return json({ error: "Not found" }, 404);

@@ -453,7 +453,7 @@ function Product() {
                   : <Link to={"/account?returnTo="+encodeURIComponent("/product/"+slug)}>Sign in to enquire</Link>}
               </> : <>
               {!state.data.previewOnly && account.data && !account.error && <ShoppingCart customer={account.data.id} product={state.data} />}
-              {state.data.previewOnly && <p>Sample preview only; this item cannot be purchased.</p>}
+              {state.data.previewOnly && <p>Preview only; this item cannot be purchased.</p>}
               <p>
                 {(!account.data || account.error) && !state.data.previewOnly && <><Link to={`/account?returnTo=${encodeURIComponent(`/product/${encodeURIComponent(slug ?? "")}`)}`}
                   state={returnToCatalog ? { signInReturn: { to: catalogReturnPath(returnToCatalog), focus: returnToCatalog.slug } } : undefined}>Sign in</Link> to purchase or download. {" "}</>}

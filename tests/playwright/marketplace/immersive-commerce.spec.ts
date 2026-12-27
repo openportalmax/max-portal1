@@ -49,7 +49,7 @@ test("commerce uses catalog reads and returns through the existing product page"
   await expect(page.getByText("By Fixture Studio · US$12.99", { exact: true })).toBeVisible();
   await expect(page.getByText("No product preview image provided.")).toBeVisible();
   await page.getByRole("button", { name: "Next product" }).click();
-  await expect(page.getByText("Sample preview only; purchasing is unavailable.")).toBeVisible();
+  await expect(page.getByText("Preview only; purchasing is unavailable.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Continue to Marketplace product" })).toHaveCount(0);
   await page.getByRole("button", { name: "Previous product" }).click();
   await expect(heading).toBeFocused();
@@ -97,7 +97,7 @@ test("showroom isolates collection state and works with failed WebGL and reduced
   const inspect = page.getByRole("button", { name: `Inspect ${sample.title}` });
   await inspect.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Sample preview only; purchasing is unavailable.")).toBeVisible();
+  await expect(page.getByText("Preview only; purchasing is unavailable.")).toBeVisible();
   await page.getByRole("button", { name: "Back to products" }).click();
   await expect(inspect).toBeFocused();
   await page.getByRole("button", { name: /Return to world/ }).click();
@@ -133,7 +133,7 @@ test("catalog paging, failures, and unavailable product details recover without 
   await expect(page.getByRole("link", { name: "Continue to Marketplace product" })).toHaveCount(0);
   detailAvailable = true;
   await page.getByRole("button", { name: "Retry product details" }).click();
-  await expect(page.getByText("Sample preview only; purchasing is unavailable.")).toBeVisible();
+  await expect(page.getByText("Preview only; purchasing is unavailable.")).toBeVisible();
 });
 
 test("planned destinations are not live and scene import failure preserves the showroom", async ({ page, baseURL }) => {

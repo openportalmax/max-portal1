@@ -90,6 +90,7 @@ export interface Item {
 }
 
 export function price(item: Item) {
+  if (item.previewOnly) return "Preview only";
   if (!item.priceMinor) return item.revision ? "Enquire for details" : "Free";
   // Amounts use ISO 4217 minor units, including currencies with zero/three decimals.
   const formatter = new Intl.NumberFormat("en-GB", {
