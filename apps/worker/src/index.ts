@@ -1,3 +1,4 @@
+import { virtual } from "./virtual.js";
 import { paperApi } from "./routes/sports-paper.js";
 import { privateProductIds } from "./factory-authority.js";
 import { commandPath, missionControl } from "./mission-control";
@@ -120,6 +121,11 @@ export default {
         ctx.waitUntil(auditSecurityDenial(env, request, access.status, denialBody.correlationId, denialBody.code).catch(() => console.error("Security audit write failed")));
         headers.forEach((value, key) => denial.headers.set(key, value));
         return denial;
+      }
+      if (path === "/api/virtual" && access.role !== "Automation") {
+        const response = await virtual(request, env, access);
+        ctx.waitUntil(auditAccess(env, request, access, response.status));
+        return response;
       }
       if (env.MARKETPLACE_DOMAIN && path === oversightPath) {
         const result=await oversight(request,env,access);

@@ -47,6 +47,7 @@ import "./bemax-console.css";
 import "./telemetry.css";
 import "./styles/portal-shell.css";
 
+const Virtual = import.meta.env.VITE_PRIVATE_VIRTUAL === "true" ? lazy(() => import("./virtual/Workspace")) : null;
 const EngineControlCenter = import.meta.env.DEV
   ? lazy(() => import("./pages/sports/EngineControlCenter"))
   : null;
@@ -109,6 +110,7 @@ createRoot(document.getElementById("root")!).render(
         {EngineControlCenter && <Route path="portal/domains/max-sports/predictive-operations" element={<GovernorOnly><Suspense fallback={<p role="status">Opening Engine Control Center…</p>}><EngineControlCenter /></Suspense></GovernorOnly>} />}
         <Route path="portal/domains/max-sports/suite/*" element={<SportsPortalRouter />} />
         <Route path="portal/domains/max-chess" element={<Suspense fallback={<p role="status">Opening Battle Studio…</p>}><MaxChessDesk /></Suspense>} />
+        {Virtual && <Route path="portal/max-virtual/architect" element={<Suspense fallback={<p>Opening MAX VIRTUAL…</p>}><Virtual /></Suspense>} />}
         <Route path="portal/domains/max-games" element={<MaxGames />} />
         <Route path="dashboard" element={<PortalDashboard />} />
         <Route path="bemax" element={<BEEMAXHome />} />

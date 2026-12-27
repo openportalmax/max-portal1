@@ -1,0 +1,135 @@
+.mv {
+  background:
+    radial-gradient(ellipse at top right, #214052, transparent 55%), #08131e;
+  color: #dbeef8;
+  padding: clamp(12px, 2vw, 28px);
+  border-radius: 20px;
+  min-width: 0;
+  font: 14px/1.5 system-ui;
+}
+.mv header,
+.mv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.mv header {
+  justify-content: space-between;
+}
+.mv small {
+  letter-spacing: 0.17em;
+  color: #70f3dd;
+}
+.mv h1 {
+  font-size: clamp(22px, 3vw, 38px);
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.mv fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.mv input,
+.mv button,
+.mv select {
+  background: #152838;
+  color: #e5f5fc;
+  border: 1px solid #405568;
+  border-radius: 9px;
+  padding: 9px;
+  max-width: 100%;
+  font: inherit;
+}
+.mv input[type="color"] {
+  padding: 2px;
+}
+.mv button,
+.mv summary {
+  cursor: pointer;
+}
+.mv button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mv button:not(:disabled):hover,
+.mv button[aria-pressed="true"] {
+  border-color: #7ef4de;
+}
+.mv button.primary {
+  background: #7ef4de;
+  color: #08131e;
+  font-weight: bold;
+}
+.mv details,
+.mv form {
+  padding: 15px;
+  border: 1px solid #335063;
+  border-radius: 14px;
+  margin: 12px 0;
+  background: #0b1927;
+}
+.mv summary {
+  color: #86eddc;
+  font-weight: 600;
+  padding: 5px;
+}
+.mv label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.mv aside label {
+  grid-template-columns: 1fr 60%;
+  align-items: center;
+  margin: 6px 0;
+  text-transform: capitalize;
+}
+.mv .mv-card {
+  display: grid;
+  text-align: left;
+  padding: 20px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.mv strong {
+  font-size: 21px;
+}
+.mv-layout {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.mv-layout > div {
+  flex: 3 1 400px;
+  min-width: 0;
+}
+.mv aside {
+  flex: 1 1 265px;
+  max-height: 70vh;
+  overflow: auto;
+  min-width: 0;
+}
+.mv-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  height: clamp(320px, 58vh, 800px);
+  background: #162a3e;
+}
+.mv-stage output {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 7px;
+  background: #071422cf;
+  pointer-events: none;
+  font: 12px monospace;
+  color: #a0f8eb;
+}
+.mv p[role="status"] {
+  color: #ffca86;
+}

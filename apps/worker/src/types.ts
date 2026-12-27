@@ -45,6 +45,8 @@ export interface Env {
   SPORTS_TELEMETRY_TOKEN?: string;
   MARKETPLACE_ORIGIN?: string;
   STAFF_CREDENTIALS?: string;
+  VIRTUAL_ARCHITECT?: string;
+  VIRTUAL_VIEWERS?: string;
   STAFF_JWT_SECRET?: string;
   RESEARCH_RUNTIME_ENABLED?: string;
   RESEARCH_EXECUTION_MODE?: string;

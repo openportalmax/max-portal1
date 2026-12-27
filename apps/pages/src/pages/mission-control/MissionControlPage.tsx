@@ -26,6 +26,7 @@ export default function MissionControlPage() {
       <nav className="mission-workspace-links" aria-label="Ecosystem workspaces">
         <Link to="/portal/bemax">BEEMAX <span aria-hidden="true">↗</span></Link>
         <Link to="/portal/domains/max-sports">MAX-SPORTS <span aria-hidden="true">↗</span></Link>
+        {import.meta.env.VITE_PRIVATE_VIRTUAL === "true" && <Link to="/portal/max-virtual/architect">MAX VIRTUAL · Architect Workspace</Link>}
         <Link to="/portal/domains/max-games">MAX-GAMES <span aria-hidden="true">↗</span></Link>
         <Link to="/portal/max-sim">MAX-SIM <span aria-hidden="true">↗</span></Link>
         <Link to="/portal/marketplace">Marketplace <span aria-hidden="true">↗</span></Link>
