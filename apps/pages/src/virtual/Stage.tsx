@@ -5,13 +5,15 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Scene, Part } from "../../../../src/virtual";
 
 function clear(root: T.Group) {
+  const materials = new Set<T.Material>();
   root.traverse((o) => {
     if (o instanceof T.Mesh || o instanceof T.LineSegments) {
       o.geometry.dispose();
       for (const m of Array.isArray(o.material) ? o.material : [o.material])
-        m.dispose();
+        materials.add(m);
     }
   });
+  for (const material of materials) material.dispose();
   root.clear();
 }
 function build(p: Part, selected: boolean, tiles: T.Texture) {
@@ -48,6 +50,27 @@ function build(p: Part, selected: boolean, tiles: T.Texture) {
     z: number,
   ) => add(new T.BoxGeometry(w, h, d), x, y, z);
   switch (p.kind) {
+    case "mesh": {
+      if (!p.mesh) {
+        box(w, h, d, 0, h / 2, 0);
+        break;
+      }
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute(
+        "position",
+        new T.Float32BufferAttribute(p.mesh.positions, 3),
+      );
+      geometry.setIndex(p.mesh.triangles);
+      geometry.computeVertexNormals();
+      geometry.computeBoundingBox();
+      mat.side = T.DoubleSide;
+      add(geometry, 0, -(geometry.boundingBox?.min.y ?? 0) * h, 0).scale.set(
+        w,
+        h,
+        d,
+      );
+      break;
+    }
     case "room":
       box(w, 0.1, d, 0, 0, 0).renderOrder = -1;
       box(w, h, 0.16, 0, h / 2, -d / 2);
@@ -98,6 +121,7 @@ type Props = {
   selected: string;
   mode: string;
   pick: (id: string) => void;
+  doors: Record<string, boolean>;
 };
 export default function Stage(props: Props) {
   const host = useRef<HTMLDivElement>(null),
@@ -171,10 +195,23 @@ export default function Stage(props: Props) {
     const pos = new T.Vector3(0, 1.6, 15),
       keys = new Set<string>(),
       ray = new T.Raycaster();
-    let walls: T.Box3[] = [];
-    update.current = ({ scene, selected, mode: next, pick: action }) => {
+    const nodes = new Map<
+      string,
+      { part: Part; open: boolean; node: T.Group; walls: T.Box3[] }
+    >();
+    let needsFrame = true;
+    const invalidate = () => {
+      needsFrame = true;
+    };
+    orbit.addEventListener("change", invalidate);
+    const step = new T.Vector3();
+    let previousScene: Scene | undefined;
+    let previousDoors: Props["doors"] | undefined;
+    let previousSelected: string | undefined;
+    update.current = ({ scene, selected, mode: next, pick: action, doors }) => {
       pick = action;
       if (mode !== next) {
+        invalidate();
         mode = next;
         keys.clear();
         orbit.enabled = grid.visible = mode === "Build";
@@ -185,20 +222,62 @@ export default function Stage(props: Props) {
           orbit.update();
         }
       }
+      if (
+        scene === previousScene &&
+        doors === previousDoors &&
+        selected === previousSelected
+      )
+        return;
+      invalidate();
+      previousScene = scene;
+      previousDoors = doors;
+      previousSelected = selected;
       world.background = new T.Color(scene.sky);
       light.intensity = scene.light;
       if (!gpu) light.color.setScalar(scene.light / 4);
       ground.material.color.set(scene.ground);
       avatar.material.color.set(scene.tint);
-      clear(objects);
-      walls = [];
+      const remaining = new Set(nodes.keys());
       for (const p of scene.parts) {
-        const node = build(p, p.id === selected, tiles);
-        objects.add(node);
-        node.updateMatrixWorld();
-        if (p.kind !== "portal")
-          for (const child of node.children)
-            walls.push(new T.Box3().setFromObject(child).expandByScalar(0.18));
+        remaining.delete(p.id);
+        const open = doors[p.id] ?? p.open;
+        let entry = nodes.get(p.id);
+        if (!entry || entry.part !== p || entry.open !== open) {
+          if (entry) {
+            objects.remove(entry.node);
+            clear(entry.node);
+          }
+          const node = build({ ...p, open }, false, tiles);
+          objects.add(node);
+          node.updateMatrixWorld();
+          const walls =
+            p.kind === "portal"
+              ? []
+              : node.children.map((child) =>
+                  new T.Box3().setFromObject(child).expandByScalar(0.18),
+                );
+          entry = { part: p, open, node, walls };
+          nodes.set(p.id, entry);
+        }
+        const material = (
+          entry.node.children[0] as T.Mesh<
+            T.BufferGeometry,
+            T.MeshStandardMaterial
+          >
+        ).material;
+        material.emissive.set(
+          p.id === selected
+            ? "#246382"
+            : p.kind === "portal"
+              ? "#782da4"
+              : "#000000",
+        );
+      }
+      for (const id of remaining) {
+        const { node } = nodes.get(id)!;
+        objects.remove(node);
+        clear(node);
+        nodes.delete(id);
       }
     };
     const resize = new ResizeObserver(() => {
@@ -207,9 +286,14 @@ export default function Stage(props: Props) {
       if (renderer instanceof T.WebGLRenderer)
         renderer.setPixelRatio(Math.min(2, devicePixelRatio));
       renderer.setSize(el.clientWidth, el.clientHeight);
+      invalidate();
     });
     resize.observe(el);
     renderer.domElement.addEventListener("webglcontextlost", () => fail(true));
+    renderer.domElement.addEventListener("webglcontextrestored", () => {
+      fail(false);
+      invalidate();
+    });
     canvas.onkeydown = (e) => {
       keys.add(e.code);
       if (e.code.startsWith("Arrow")) e.preventDefault();
@@ -235,6 +319,7 @@ export default function Stage(props: Props) {
       if (!orbit.enabled) {
         yaw -= dx * 0.005;
         pitch = T.MathUtils.clamp(pitch - dy * 0.005, -1.3, 1.3);
+        invalidate();
       }
     };
     canvas.onpointercancel = () => {
@@ -264,22 +349,23 @@ export default function Stage(props: Props) {
       last = now;
       if (!orbit.enabled) {
         const key = (k: string) => Number(keys.has(k));
-        yaw += dt * 2 * (key("ArrowLeft") - key("ArrowRight"));
-        const step = new T.Vector3(
-          key("KeyD") - key("KeyA"),
-          0,
-          key("KeyS") - key("KeyW"),
-        )
+        const turn = key("ArrowLeft") - key("ArrowRight");
+        yaw += dt * 2 * turn;
+        step
+          .set(key("KeyD") - key("KeyA"), 0, key("KeyS") - key("KeyW"))
           .normalize()
           .multiplyScalar(dt * 6)
           .applyAxisAngle(T.Object3D.DEFAULT_UP, yaw);
+        if (turn || step.lengthSq()) invalidate();
         for (const axis of ["x", "z"] as const) {
+          if (!step[axis]) continue;
           pos[axis] += step[axis];
-          if (
-            Math.abs(pos[axis]) > 440 ||
-            walls.some((w) => w.containsPoint(pos))
-          )
-            pos[axis] -= step[axis];
+          let blocked = Math.abs(pos[axis]) > 440;
+          for (const entry of nodes.values()) {
+            if (blocked) break;
+            blocked = entry.walls.some((w) => w.containsPoint(pos));
+          }
+          if (blocked) pos[axis] -= step[axis];
         }
         avatar.position.copy(pos);
         avatar.position.y = 0.83;
@@ -290,12 +376,17 @@ export default function Stage(props: Props) {
           camera.position.y += 1;
         }
       }
-      renderer.render(world, camera);
-      frames++;
+      if (needsFrame) {
+        renderer.render(world, camera);
+        frames++;
+        needsFrame = false;
+      }
       if (now - stamp > 500 && hud.current) {
         hud.current.textContent =
-          Math.round((frames * 1000) / (now - stamp)) +
-          " fps · X " +
+          (frames > 1
+            ? Math.round((frames * 1000) / (now - stamp)) + " rendered fps"
+            : "Idle") +
+          " · X " +
           camera.position.x.toFixed(1) +
           " / Z " +
           camera.position.z.toFixed(1) +
@@ -313,6 +404,7 @@ export default function Stage(props: Props) {
       resize.disconnect();
       orbit.dispose();
       clear(objects);
+      nodes.clear();
       clear(base);
       tiles.dispose();
       if (renderer instanceof T.WebGLRenderer) renderer.dispose();
@@ -321,7 +413,7 @@ export default function Stage(props: Props) {
   }, []);
   useEffect(
     () => update.current(props),
-    [props.scene, props.selected, props.mode, props.pick],
+    [props.scene, props.selected, props.mode, props.pick, props.doors],
   );
   return (
     <div className="mv-stage" ref={host}>

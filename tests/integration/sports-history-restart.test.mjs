@@ -37,7 +37,7 @@ test("D1 close/reopen and fresh Worker preserve confirmed history, replay and cu
     write: false,
     platform: "neutral",
     format: "esm",
-    mainFields: ["module", "main"],
+    mainFields: ["browser", "module", "main"],
     conditions: ["worker", "browser"],
     external: ["cloudflare:*", "node:*"],
   });

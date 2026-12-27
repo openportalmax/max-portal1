@@ -34,7 +34,7 @@ test("synthetic cold backup, rejected candidates, fresh restore, restart and pri
     write: false,
     platform: "neutral",
     format: "esm",
-    mainFields: ["module", "main"],
+    mainFields: ["browser", "module", "main"],
     conditions: ["worker", "browser"],
     external: ["cloudflare:*", "node:*"],
   });

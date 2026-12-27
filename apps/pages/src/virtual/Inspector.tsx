@@ -1,5 +1,6 @@
 import {
   shapes,
+  WORLD_PART_LIMIT,
   type Part,
   type Scene,
   type Summary,
@@ -34,14 +35,16 @@ export default function Inspector({
     select(item.id);
   }
   return (
-    <aside>
+    <>
       <details open>
-        <summary>Components · {scene.parts.length}/256</summary>
+        <summary>
+          Components · {scene.parts.length}/{WORLD_PART_LIMIT}
+        </summary>
         <div className="mv-row">
           {shapes.map((k) => (
             <button
               key={k}
-              disabled={scene.parts.length >= 256}
+              disabled={scene.parts.length >= WORLD_PART_LIMIT}
               onClick={() => add(part(k))}
             >
               + {k}
@@ -69,6 +72,12 @@ export default function Inspector({
         </label>
         {p && (
           <>
+            {p.mesh && (
+              <p>
+                Imported from {p.mesh.source} · Rights reference:{" "}
+                {p.mesh.rights}
+              </p>
+            )}
             {(["name", "group", "color"] as const).map((k) => (
               <label key={k}>
                 {k}
@@ -130,7 +139,7 @@ export default function Inspector({
               </button>
             )}
             <button
-              disabled={scene.parts.length >= 256}
+              disabled={scene.parts.length >= WORLD_PART_LIMIT}
               onClick={() => add({ ...p, id: crypto.randomUUID(), x: p.x + 2 })}
             >
               Clone
@@ -224,6 +233,6 @@ export default function Inspector({
           </label>
         ))}
       </details>
-    </aside>
+    </>
   );
 }

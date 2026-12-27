@@ -1,3 +1,9 @@
+import {
+  validMesh,
+  WORLD_MESH_TRIANGLE_LIMIT,
+  type ImportedMesh,
+} from "./virtual-mesh.js";
+
 export const shapes = [
   "block",
   "room",
@@ -8,11 +14,15 @@ export const shapes = [
   "portal",
   "slope",
 ] as const;
+export const WORLD_PART_LIMIT = 512;
+// Bound the byte count separately from field lengths (UTF-8 and JSON escaping).
+export const WORLD_SAVE_BYTES = 512 * 1024;
 export type Part = {
   id: string;
   name: string;
   group: string;
-  kind: (typeof shapes)[number];
+  kind: (typeof shapes)[number] | "mesh";
+  mesh?: ImportedMesh;
   x: number;
   y: number;
   z: number;
@@ -45,6 +55,32 @@ export type Summary = {
   name: string;
   archived: boolean;
   saved: string;
+  domain: string;
+  institution: string;
+  components: number;
+  destinations: string[];
+};
+export type ComponentAsset = {
+  id: string;
+  version: number;
+  world: string;
+  worldVersion: number;
+  part: Part;
+};
+export type WorldCheckpoint = {
+  recoveryViewers: string[];
+  id: string;
+  token: string;
+  version: number;
+  currentVersion: number;
+  updated: string;
+  scene: Scene;
+};
+export type WorldCheckpointSummary = Omit<
+  WorldCheckpoint,
+  "scene" | "recoveryViewers"
+> & {
+  name: string;
 };
 export const uuid = (s: unknown): s is string =>
   typeof s === "string" &&
@@ -73,14 +109,16 @@ export function valid(s: Scene): boolean {
     s.viewers.length <= 10 &&
     s.viewers.every(label) &&
     Array.isArray(s.parts) &&
-    s.parts.length <= 256 &&
+    s.parts.length <= WORLD_PART_LIMIT &&
     s.parts.every(
       (p) =>
         p &&
         uuid(p.id) &&
         label(p.name) &&
         label(p.group) &&
-        shapes.includes(p.kind) &&
+        (p.kind === "mesh"
+          ? validMesh(p.mesh)
+          : shapes.includes(p.kind) && p.mesh === undefined) &&
         [p.x, p.y, p.z, p.turn].every((n) => between(n, -360, 360)) &&
         [p.width, p.height, p.depth].every((n) => between(n, 0.1, 100)) &&
         colour(p.color) &&
@@ -88,6 +126,8 @@ export function valid(s: Scene): boolean {
         typeof p.open === "boolean" &&
         (p.target === "" || uuid(p.target)),
     ) &&
-    new Set(s.parts.map((p) => p.id)).size === s.parts.length
+    new Set(s.parts.map((p) => p.id)).size === s.parts.length &&
+    s.parts.reduce((n, p) => n + (p.mesh?.triangles.length ?? 0) / 3, 0) <=
+      WORLD_MESH_TRIANGLE_LIMIT
   );
 }

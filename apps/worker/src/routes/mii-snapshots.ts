@@ -16,6 +16,7 @@ import { readObject } from "../customer-auth.js";
 import { capabilityTargets, validProjectRef } from "../project-plan.js";
 import { MiiLifecycle, miiId, miiJson as json, miiKey, miiLocal, snapshotRunView, type MiiInvocation } from "../mii-lifecycle.js";
 import { ensureMiiProof, runNamedMii, verifyMiiSpace } from "./mii.js";
+import { privateVirtualAccess } from "../virtual.js";
 import { projectsApi } from "./projects.js";
 import { executeResearchDemonstration, researchDemonstrationBlocker } from "./mii-research-adapter.js";
 import type { Env } from "../types.js";
@@ -209,7 +210,8 @@ export async function snapshotMiiApi(request: Request, env: Env, ctx: ExecutionC
         return json({ error: "Use view=targets without a run ID" }, 400);
       const available = miiLocal(request, env);
       return json({ targets: executionTargetInventory(available,
-        available ? await researchDemonstrationBlocker(env) : null, !!(env.MII_INSTALL && env.MII_MARKETPLACE)) });
+        available ? await researchDemonstrationBlocker(env) : null, !!(env.MII_INSTALL && env.MII_MARKETPLACE),
+        privateVirtualAccess(env, actor)?.edit === true) });
     }
     if (id === null) return json({ runs: await lifecycle.history() });
     if (!miiId(id)) return json({ error: "Invalid run identity" }, 400);

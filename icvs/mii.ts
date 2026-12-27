@@ -17,6 +17,7 @@ export const priority = {
 };
 
 export type TargetKind = "space" | "project" | "domain" | "wing" | "application" | "module" | "service" | "icv" | "workflow" | "infrastructure" | "capability" | "product";
+export const virtualWorkspaceTarget = "MAX-VIRTUAL:WORKSPACE";
 
 export interface Space {
   kind?: TargetKind; // Older persisted receipts do not include kind.
@@ -258,6 +259,24 @@ const described: Space[] = [
     future: { summary: "Develop approved media concepts through governed research, planning and review.",
       source: "docs/engineering/MAX_LAYER_DISCOVERY.md", acceptance: ["Verify the discovery and project link schema.", "Approve source and executor use for each project."] },
     delta: [{ requirement: "Use the existing owner-initiated project lifecycle and approvals before running research or publishing.", dependency: "approval" }],
+  },
+  {
+    id: virtualWorkspaceTarget, label: "MAX VIRTUAL · Architect Workspace preflight",
+    kind: "service", aliases: [], dependencies: ["PORTAL-OS1"],
+    baseline: {
+      summary: "WP001/WP002 private Architect editor, world revisions, component library and recovery points. This target checks storage separately from the fictional World Lab proof.",
+      sources: ["apps/worker/src/virtual.ts", "apps/worker/src/virtual-checkpoints.ts", "apps/pages/src/virtual/Workspace.tsx"],
+    },
+    future: {
+      summary: "Privately operated and independently qualified Architect Workspace.",
+      source: "docs/architecture/MAX-VIRTUAL-COMPLETE-BUILD-WP002.md",
+      acceptance: ["Check required storage columns using the private Architect authority.",
+        "Witness authenticated browser operation and obtain independent qualification on the approved host."],
+    },
+    delta: [
+      { requirement: "Verify private ingress, Pages enablement and the actual Architect journey on the approved host.", dependency: "infrastructure" },
+      { requirement: "Complete approved integration checks and independent MAX REALITY qualification.", dependency: "evidence" },
+    ],
   },
   {
     id: "MAX-GAMES", kind: "domain", aliases: [], dependencies: ["PORTAL-OS1", "MAX-CORE"],

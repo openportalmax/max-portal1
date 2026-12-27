@@ -3,7 +3,7 @@ import { runGeosProof } from "../../../../icvs/geos-proof.js";
 import { executionStatus, namedDependencies, namedGraph } from "../../../../icvs/mii-execution.js";
 import { academyEvidenceRequests, academyQualification, academyReviewHandling, founderTrace, readiness } from "../../../../icvs/mii-readiness.js";
 import { InMemoryOntologyRegistry } from "../../../../max-core/ontology/OntologyRegistry.js";
-import { priority, resolveSpace, spaces, targetCommand, type MiiRun, type SpaceResult } from "../../../../icvs/mii.js";
+import { priority, resolveSpace, spaces, targetCommand, virtualWorkspaceTarget, type MiiRun, type SpaceResult } from "../../../../icvs/mii.js";
 import { applyWorldAction, createProofWorld, gridPhysics } from "../../../../max-core/world/proof.js";
 import { economicScenario } from "../../../../portal-os/revenue-activation.js";
 import { listRuntimeTargets, readDeclaredIcv, runtimeTarget, type RuntimeTarget } from "../mii-targets.js";
@@ -14,9 +14,17 @@ import { allowsFactoryRegistration, readAcademyFactory } from "../factory-regist
 import { gatewayApi } from "../gateway.js";
 import { routeEcosystemRequest } from "./ecosystem-routing.js";
 import { prepareProofWorld } from "../proof-worlds.js";
+import { privateVirtualAccess } from "../virtual.js";
 import { MiiLifecycle, miiJson as json, miiKey, miiLocal, type MiiInvocation, type NamedPlan } from "../mii-lifecycle.js";
 import { snapshotSchema, localSnapshotEnvironment, type SourceSnapshot, type TargetSnapshot } from "../../../../icvs/mii-snapshots.js";
 import type { Env } from "../types.js";
+
+// Fixed schema metadata only. Never issue a query against a Virtual world row.
+const workspaceColumns = {
+  virtual_revisions: ["owner", "world", "version", "scene", "save_key", "saved"],
+  virtual_components: ["owner", "id", "version", "component", "world", "world_version", "source_part", "saved"],
+  virtual_checkpoints: ["owner", "world", "token", "scene", "base_version", "updated"],
+};
 
 const storageChecks: Readonly<Record<string, readonly string[]>> = {
   "PORTAL-OS1": [
@@ -46,6 +54,26 @@ const storageChecks: Readonly<Record<string, readonly string[]>> = {
 
 export async function verifyMiiSpace(request: Request, env: Env, actor: StaffIdentity, space: SpaceResult["space"]): Promise<SpaceResult["verification"]> {
   const { id } = space;
+  if (id === virtualWorkspaceTarget) {
+    if (!miiLocal(request, env) || !privateVirtualAccess(env, actor)?.edit) {
+      return { outcome: "blocked", boundary: "authorization",
+        evidence: "Workspace preflight requires an isolated development request and the configured Architect's live staff session." };
+    }
+    try {
+      for (const [table, required] of Object.entries(workspaceColumns)) {
+        const info = await env.DB.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+        const columns = new Set(info.results.map(column => column.name));
+        if (!info.success || !required.every(column => columns.has(column)))
+          return { outcome: "blocked", boundary: "runtime",
+            evidence: `Workspace schema incomplete: ${table}. Verify Portal migrations through 0064.` };
+      }
+    } catch {
+      return { outcome: "blocked", boundary: "runtime",
+        evidence: "Workspace storage preflight unavailable. Verify the bound private database and Portal migrations through 0064." };
+    }
+    return { outcome: "passed",
+      evidence: "Read-only column checks passed for Virtual revisions, component versions and recovery points. No world rows were read or changed. Private ingress, Pages, browser workflows and qualification are unverified by this check." };
+  }
   if (id === "MAX-CORE") {
     const exercise = () => applyWorldAction(applyWorldAction(
       createProofWorld("mii-fixture", "MII fixture", "Tester"), { type: "move", direction: "east" }),

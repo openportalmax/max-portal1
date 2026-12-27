@@ -33,7 +33,19 @@ For example, `MAX-SPORTS BANG` runs available local checks and records the decla
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:38ce1b8c25256fc947ad75b17f3d80c69a428b037aa2b4d7973265be157e0663 -->
+
+### MAX VIRTUAL storage preflight
+
+Run `MAX-VIRTUAL:WORKSPACE BANG` using the current Architect's signed-in session through isolated loopback development. Both Virtual environment settings must be development. The command reuses the MII registered-check adapter and Portal dependency graph. It validates required columns in the bound Virtual revision, component and checkpoint stores without reading or writing world rows. Check results use the existing MII receipt lifecycle; rerun under a new command key after a schema, source or environment change.
+
+The original `MAX-VIRTUAL BANG` still runs the fictional World Lab proof. The Workspace preflight does not create a proof world, submit a project, activate BEEMAX/ICV providers or qualify browser access. A passing storage check leaves the product's private ingress, frontend, workflow and independent verification gates open.
+
 ## Maintain the execution references
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The existing module index supplies declared identities. [MII policy](../../icvs/mii.ts) adds source references, known baselines, future-state acceptance criteria, dependencies and outstanding deltas where evidence is available. Unreconciled declarations remain blocked. Name matching is exact after trimming and case normalisation. Add aliases only when they identify a single declared space or capability.
 

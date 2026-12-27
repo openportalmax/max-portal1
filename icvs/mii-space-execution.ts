@@ -1,4 +1,4 @@
-import { spaces, resolveSpace } from "./mii.js";
+import { spaces, resolveSpace, virtualWorkspaceTarget } from "./mii.js";
 import type { Requirement, Scope } from "./mii-snapshots.js";
 import { localSnapshotEnvironment } from "./mii-snapshots.js";
 
@@ -62,7 +62,8 @@ export const executionContracts = {
 } as const satisfies Record<Kind, Contract>;
 
 const checks = new Set(["MAX-CORE", "MAX-PHYSICS", "MAX-ONTOLOGY", "MAX-GEOS", "PORTAL-OS1",
-  "MAX-SIM", "MAX-MARKETPLACE", "MAX-IDENTITY", "MAX-CHESS", "MAX-SPORTS", "MAX-GAMES", "MAX-INSTITUTE"]);
+  "MAX-SIM", "MAX-MARKETPLACE", "MAX-IDENTITY", "MAX-CHESS", "MAX-SPORTS", "MAX-GAMES", "MAX-INSTITUTE",
+  virtualWorkspaceTarget]);
 const projectOps = ["queue-project", "reviewed-project", "commercial-intake"] as const;
 // Project/commerce operations retain their existing exact module and ownership
 // gates in the Worker, including read-only reconciliation for previously owned modules.
@@ -81,6 +82,9 @@ export function executionTarget(scope: Scope) {
 
 export function supportsTargetOperation(scope: Scope, operation: Kind) {
   const space = executionTarget(scope);
+  // The workspace target is inspection only, including when reached from an
+  // explicit snapshot. Its registration must not enable project or intake work.
+  if (space?.id === virtualWorkspaceTarget) return operation === "registered-check";
   // Preserve previously supported owned project lookups; their module is
   // verified against the actual actor-scoped D1 record before trusting a result.
   if (operation === "reviewed-project" || operation === "commercial-intake") return scope.environment === localSnapshotEnvironment;
@@ -88,10 +92,13 @@ export function supportsTargetOperation(scope: Scope, operation: Kind) {
   return !!space && operations(space.id).includes(operation);
 }
 
-export function executionTargetInventory(local: boolean, researchBlocker: string | null, marketplaceBound = false) {
+export function executionTargetInventory(local: boolean, researchBlocker: string | null, marketplaceBound = false, workspaceAuthorized = false) {
   return spaces.map(space => {
     const available = operations(space.id);
+    const workspace = space.id === virtualWorkspaceTarget;
+    const accessAllowed = local && available.length > 0 && (!workspace || workspaceAuthorized);
     const restrictions = [!local ? "Execution requires isolated loopback development or test."
+      : workspace && !workspaceAuthorized ? "Requires the configured Architect's live staff session in private development."
       : available.length ? "Only the listed local interfaces are approved; external and hosted execution is unbound."
         : "No target-specific local execution adapter is bound."];
     return {
@@ -100,9 +107,13 @@ export function executionTargetInventory(local: boolean, researchBlocker: string
       sourceBasis: "Declaration and local integration in this repository; does not establish repository ownership or hosted status.",
       authority: "Portal-OS1 Governor for registered local interfaces; independent or Founder authority is not delegated.",
       dependencies: space.dependencies, sourceReferences: space.baseline.sources,
-      discovery: "declared" as const, access: local && available.length ? "local-governor" as const : "not-established" as const,
+      discovery: "declared" as const, access: accessAllowed ? "local-governor" as const : "not-established" as const,
       restrictions, operations: available.map(kind => ({ kind, ...executionContracts[kind],
-        availability: !local || (kind === "marketplace-environment" && !marketplaceBound) || (kind === "research-demonstration" && researchBlocker) ? "blocked" as const : "available" as const,
+        ...(workspace && kind === "registered-check" ? {
+          permission: "Named Architect Governor with a live Portal staff session",
+          boundary: "Private development. Read only; no scene or component rows returned. Pages, browser and deployment readiness are not checked.",
+        } : {}),
+        availability: !accessAllowed || (kind === "marketplace-environment" && !marketplaceBound) || (kind === "research-demonstration" && researchBlocker) ? "blocked" as const : "available" as const,
         ...(kind === "research-demonstration" && researchBlocker && { blocker: researchBlocker }),
       })),
       projectInterfaces: "Governed project records can be queued or inspected only through the existing module and ownership checks.",

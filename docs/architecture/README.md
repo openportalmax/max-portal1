@@ -34,7 +34,15 @@ The owner's clarified target roles and migration boundary for BEMAX, ICV/ICVS, a
 <!-- coderabbit-ai-generated-section:v1:c8751945782d32d1297a79aeb9b0c8091d79d96b9916a802ba888ffafef49b88 -->
 
 - `umbrella-constitution.md` — draft root of the owner's parent architecture and specification inheritance.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:aed180ba7002f33f38f073a23bf30f70bd3be3a05e64a9264ee1cc23d98b50e2 -->
+
 - `beemax-foundational-architecture-v0.1.md` — BEEMAX conceptual hierarchy, missing foundations and relationship to existing roadmaps.
+- [MAX Global Complete Product Build-Out Programme](MAX-GLOBAL-COMPLETE-PRODUCT-BUILD-OUT.md) — lifecycle, scorecard and acceptance rules for product work packages.
+- [MAX completion register](MAX-COMPLETION-REGISTER.md) — source-backed portfolio, open gates and next actions.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

@@ -36,7 +36,7 @@ test("reopen frozen evidence and abstentions, replay, correct, then reopen the c
     write: false,
     platform: "neutral",
     format: "esm",
-    mainFields: ["module", "main"],
+    mainFields: ["browser", "module", "main"],
     conditions: ["worker", "browser"],
     external: ["cloudflare:*", "node:*"],
   });

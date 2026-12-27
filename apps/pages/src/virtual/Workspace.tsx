@@ -1,18 +1,31 @@
 import { useState, useEffect, useRef } from "react";
-import { api } from "../api/client";
+import { api, type ApiError } from "../api/client";
 import { useGovernor } from "../layouts/GovernorLayout";
-import { valid, type Scene, type Summary } from "../../../../src/virtual";
+import {
+  valid,
+  WORLD_SAVE_BYTES,
+  WORLD_PART_LIMIT,
+  type Scene,
+  type Summary,
+  type WorldCheckpoint,
+  type WorldCheckpointSummary,
+} from "../../../../src/virtual";
 import { create, plans } from "./templates";
 import Inspector from "./Inspector";
 import Stage from "./Stage";
+import Directory from "./Directory";
+import ComponentLibrary from "./ComponentLibrary";
+import MeshImport from "./MeshImport";
 import "./workspace.css";
 
 type Library = { edit: boolean; eligible: string[]; worlds: Summary[] };
 type Snapshot = { scene: Scene; version: number };
 const endpoint = "/api/virtual";
+const recoveryEndpoint = endpoint + "?checkpoints";
 export default function Workspace() {
   const { actorId } = useGovernor();
   const [library, setLibrary] = useState<Library>();
+  const [recovery, setRecovery] = useState<WorldCheckpointSummary[]>();
   const [doc, setDoc] = useState<Snapshot & { id: string }>();
   const [past, undo] = useState<Scene[]>([]),
     [future, redo] = useState<Scene[]>([]);
@@ -24,10 +37,25 @@ export default function Workspace() {
     [message, say] = useState(""),
     [revision, seek] = useState(1);
   const saved = useRef<Scene | undefined>(undefined);
+  const pending = useRef<
+    { id: string; version: number; scene: Scene; key: string } | undefined
+  >(undefined);
+  const running = useRef(false);
+  const [doors, setDoors] = useState<Record<string, boolean>>({});
+  const [following, setFollowing] = useState(false);
   const scene = doc?.scene;
-  const dirty = !!library?.edit && scene !== saved.current;
-  const load = async () => setLibrary(await api<Library>(endpoint));
+  const dirty = !!library?.edit && !!scene && scene !== saved.current;
+  const load = async () => {
+    setLibrary(await api<Library>(endpoint));
+  };
+  const loadRecovery = async () =>
+    setRecovery(
+      (await api<{ checkpoints: WorldCheckpointSummary[] }>(recoveryEndpoint))
+        .checkpoints,
+    );
   async function run(job: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
     lock(true);
     say("");
     try {
@@ -35,6 +63,7 @@ export default function Workspace() {
     } catch (e) {
       say(e instanceof Error ? e.message : "Request failed. Retry or reopen.");
     } finally {
+      running.current = false;
       lock(false);
     }
   }
@@ -50,11 +79,68 @@ export default function Workspace() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+  const viewing = doc?.id;
+  useEffect(() => {
+    if (!viewing || !following || !library || library.edit) return;
+    const id = viewing;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let request: AbortController;
+    async function refresh() {
+      request = new AbortController();
+      try {
+        const snapshot = await api<Snapshot>(endpoint + "?id=" + id, {
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+        });
+        if (!active) return;
+        setDoc((current) =>
+          current?.id === id && snapshot.version > current.version
+            ? { ...snapshot, id }
+            : current,
+        );
+        say("Following saved revisions.");
+      } catch (cause) {
+        if (!active) return;
+        const status = (cause as ApiError).status;
+        if (status === 401 || status === 403 || status === 404) {
+          setFollowing(false);
+          setDoc(undefined);
+          setLibrary(undefined);
+          say("This world is no longer available to your session.");
+          return;
+        }
+        say("Could not check for updates. Showing the last verified revision.");
+      }
+      timer = setTimeout(refresh, 10000);
+    }
+    void refresh();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      request?.abort();
+    };
+  }, [viewing, following, library]);
+  useEffect(() => {
+    setDoors({});
+  }, [viewing, doc?.version]);
   function leave() {
-    return !dirty || confirm("Discard unsaved edits?");
+    return (
+      !dirty ||
+      confirm(
+        "Leave this world? Edits after your last save or recovery point will be lost.",
+      )
+    );
   }
-  function enter(scene: Scene, id: string = crypto.randomUUID(), version = 0) {
-    saved.current = version ? scene : undefined;
+  function enter(
+    scene: Scene,
+    id: string = crypto.randomUUID(),
+    version = 0,
+    draft = false,
+  ) {
+    pending.current = undefined;
+    setFollowing(false);
+    setDoors({});
+    saved.current = version && !draft ? scene : undefined;
     setDoc({ scene, id, version });
     undo([]);
     redo([]);
@@ -78,30 +164,137 @@ export default function Workspace() {
   }
   async function save() {
     if (!doc) return;
+    const body = JSON.stringify({ scene: doc.scene, version: doc.version });
+    if (new Blob([body]).size > WORLD_SAVE_BYTES) {
+      throw Error("This world exceeds the 512 KiB save limit.");
+    }
+    const last = pending.current;
+    const key =
+      last?.id === doc.id &&
+      last.version === doc.version &&
+      last.scene === doc.scene
+        ? last.key
+        : crypto.randomUUID();
+    pending.current = { ...doc, key };
     const { version } = await api<{ version: number }>(
       endpoint + "?id=" + doc.id,
       {
         method: "POST",
-        body: JSON.stringify({ scene: doc.scene, version: doc.version }),
+        headers: { "Idempotency-Key": key },
+        body,
+        signal: AbortSignal.timeout(15000),
       },
     );
+    pending.current = undefined;
     saved.current = doc.scene;
     setDoc({ ...doc, version });
     seek(version);
     say("Saved revision " + version);
-    await load();
+    try {
+      await load();
+    } catch {
+      say("Saved revision " + version + ". World directory could not refresh.");
+    }
+  }
+  async function checkpoint() {
+    if (!doc) return;
+    // Load the known tokens before the first write, then compare on the server.
+    const list =
+      recovery ??
+      (await api<{ checkpoints: WorldCheckpointSummary[] }>(recoveryEndpoint))
+        .checkpoints;
+    const existing = list.find((entry) => entry.id === doc.id);
+    if (existing && !confirm("Replace this world's previous recovery point?"))
+      return;
+    const token = crypto.randomUUID();
+    const body = JSON.stringify({
+      scene: doc.scene,
+      version: doc.version,
+      expected: existing?.token ?? null,
+      token,
+    });
+    if (new Blob([body]).size > WORLD_SAVE_BYTES)
+      throw Error("Recovery point exceeds the 512 KiB save limit.");
+    try {
+      await api(recoveryEndpoint + "&id=" + doc.id, {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (cause) {
+      setRecovery(undefined);
+      // A lost response can follow a committed write. Reconcile against the
+      // owner-only receipt before asking to replace a newer point.
+      const recorded = await api<WorldCheckpoint>(
+        recoveryEndpoint + "&id=" + doc.id,
+        { signal: AbortSignal.timeout(15000) },
+      ).catch(() => undefined);
+      if (
+        recorded?.token !== token ||
+        recorded.version !== doc.version ||
+        JSON.stringify(recorded.scene) !== JSON.stringify(doc.scene)
+      )
+        throw cause;
+    }
+    try {
+      await loadRecovery();
+    } catch {
+      setRecovery(undefined);
+    }
+    say("Private recovery point recorded. Shared revision unchanged.");
+  }
+  async function recover(id: string) {
+    const point = await api<WorldCheckpoint>(recoveryEndpoint + "&id=" + id);
+    if (point.version !== point.currentVersion) {
+      enter({
+        ...point.scene,
+        name: (point.scene.name + " recovery").slice(0, 100),
+        viewers: [],
+        archived: false,
+      });
+      say("The saved world changed. Recovered as a new private draft.");
+    } else {
+      enter(
+        {
+          ...point.scene,
+          viewers: point.recoveryViewers ?? [],
+        },
+        point.id,
+        point.version,
+        true,
+      );
+      say(
+        point.scene.viewers.length !== point.recoveryViewers?.length
+          ? "Recovered draft. Review membership before saving. Pending or expired invitations were excluded."
+          : "Recovered private draft. Save to append a world revision.",
+      );
+    }
   }
   function pick(id: string) {
     const p = scene?.parts.find((x) => x.id === id);
-    if (!scene || !p || busy) return;
+    if (!scene || !p || running.current) return;
     select(id);
     if (mode === "Build") return;
-    if (p.kind === "door")
-      change({
-        ...scene,
-        parts: scene.parts.map((o) => (o === p ? { ...p, open: !p.open } : o)),
-      });
-    if (p.kind === "portal" && p.target) open(p.target);
+    if (p.kind === "door") {
+      if (library?.edit) {
+        change({
+          ...scene,
+          parts: scene.parts.map((o) =>
+            o === p ? { ...p, open: !p.open } : o,
+          ),
+        });
+      } else {
+        setDoors((current) => ({ ...current, [id]: !(current[id] ?? p.open) }));
+      }
+    }
+    if (p.kind === "portal") {
+      if (
+        p.target &&
+        library?.worlds.some((w) => w.id === p.target && !w.archived)
+      )
+        open(p.target);
+      else say("This portal has no available destination.");
+    }
   }
   function backup() {
     const url = URL.createObjectURL(
@@ -144,6 +337,7 @@ export default function Workspace() {
               <button
                 onClick={() => {
                   if (leave()) {
+                    setFollowing(false);
                     setDoc(undefined);
                     saved.current = undefined;
                     void run(load);
@@ -161,6 +355,14 @@ export default function Workspace() {
                   {m === "Build" && !library.edit ? "Orbit" : m}
                 </button>
               ))}
+              {!library.edit && (
+                <button
+                  aria-pressed={following}
+                  onClick={() => setFollowing(!following)}
+                >
+                  Follow saved updates
+                </button>
+              )}
               {library.edit && (
                 <>
                   <button
@@ -188,7 +390,7 @@ export default function Workspace() {
                     disabled={!dirty || !valid(scene)}
                     onClick={() => run(save)}
                   >
-                    Save
+                    {pending.current?.scene === scene ? "Retry save" : "Save"}
                   </button>
                   <button
                     onClick={() =>
@@ -203,6 +405,12 @@ export default function Workspace() {
                     Duplicate
                   </button>
                   <button onClick={backup}>Backup JSON</button>
+                  <button
+                    disabled={!dirty || !valid(scene)}
+                    onClick={() => run(checkpoint)}
+                  >
+                    Record recovery point
+                  </button>
                 </>
               )}
               v{doc.version} {dirty ? "· Unsaved" : ""}{" "}
@@ -216,6 +424,7 @@ export default function Workspace() {
                   mode={mode}
                   selected={selected}
                   pick={pick}
+                  doors={doors}
                 />
                 <p>
                   {mode === "Build"
@@ -277,14 +486,45 @@ export default function Workspace() {
                 )}
               </div>
               {library.edit && mode === "Build" && (
-                <Inspector
-                  scene={scene}
-                  change={change}
-                  selected={selected}
-                  select={select}
-                  worlds={library.worlds}
-                  eligible={library.eligible}
-                />
+                <aside>
+                  <Inspector
+                    scene={scene}
+                    change={change}
+                    selected={selected}
+                    select={select}
+                    worlds={library.worlds}
+                    eligible={library.eligible}
+                  />
+                  <MeshImport
+                    disabled={scene.parts.length >= WORLD_PART_LIMIT}
+                    triangles={scene.parts.reduce(
+                      (n, p) => n + (p.mesh?.triangles.length ?? 0) / 3,
+                      0,
+                    )}
+                    insert={(part) => {
+                      change({ ...scene, parts: [...scene.parts, part] });
+                      select(part.id);
+                    }}
+                    run={run}
+                  />
+                  <ComponentLibrary
+                    source={
+                      !dirty && doc.version
+                        ? { id: doc.id, version: doc.version }
+                        : undefined
+                    }
+                    selected={
+                      scene.parts.some((p) => p.id === selected) ? selected : ""
+                    }
+                    count={scene.parts.length}
+                    worlds={library.worlds}
+                    insert={(part) => {
+                      change({ ...scene, parts: [...scene.parts, part] });
+                      select(part.id);
+                    }}
+                    run={run}
+                  />
+                </aside>
               )}
             </div>
           </>
@@ -326,7 +566,8 @@ export default function Workspace() {
                       e.target.value = "";
                       if (file)
                         void run(async () => {
-                          if (file.size > 180000) throw Error("Maximum 180 KB");
+                          if (file.size > WORLD_SAVE_BYTES)
+                            throw Error("Maximum 512 KiB");
                           const s = JSON.parse(await file.text());
                           if (!valid(s)) throw Error("Invalid backup");
                           enter({ ...s, viewers: [] });
@@ -336,22 +577,56 @@ export default function Workspace() {
                 </label>
               </form>
             )}
-            <h2>Environments · {library.worlds.length}</h2>
-            <div className="mv-row">
-              {library.worlds.map((w) => (
-                <button
-                  className="mv-card"
-                  key={w.id}
-                  onClick={() => open(w.id)}
-                >
-                  <small>
-                    {w.archived ? "Archived" : "Active"} / v{w.version}
-                  </small>
-                  <strong>{w.name}</strong>
-                  {w.saved} UTC
+            <Directory
+              worlds={library.worlds}
+              open={open}
+              refresh={() => void run(load)}
+            />
+            {library.edit && (
+              <details>
+                <summary>
+                  Private recovery points
+                  {recovery ? " · " + recovery.length : ""}
+                </summary>
+                <p>
+                  Recovery points survive sign-out and are visible only to the
+                  Architect. They do not update the shared world.
+                </p>
+                <button onClick={() => run(loadRecovery)}>
+                  {recovery
+                    ? "Refresh recovery points"
+                    : "Load recovery points"}
                 </button>
-              ))}
-            </div>
+                {recovery?.map((point) => (
+                  <div key={point.id} className="mv-row">
+                    <span>
+                      {point.name} · base v{point.version} · {point.updated} UTC
+                    </span>
+                    <button onClick={() => run(() => recover(point.id))}>
+                      Recover {point.name}
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Delete this private recovery point? Saved revisions will remain.",
+                          )
+                        )
+                          void run(async () => {
+                            await api(recoveryEndpoint + "&id=" + point.id, {
+                              method: "POST",
+                              body: JSON.stringify({ remove: point.token }),
+                            });
+                            await loadRecovery();
+                          });
+                      }}
+                    >
+                      Delete recovery point
+                    </button>
+                  </div>
+                ))}
+              </details>
+            )}
             <details>
               <summary>Connections & operations</summary>
               <p>

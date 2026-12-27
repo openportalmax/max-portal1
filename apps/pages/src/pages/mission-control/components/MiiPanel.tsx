@@ -6,6 +6,7 @@ import { api } from "../../../api/client";
 import { useApi } from "../../../hooks/useApi";
 import { MiiSnapshots } from "./MiiSnapshots";
 import { useGovernor } from "../../../layouts/GovernorLayout";
+import { worldLabReceiptPath } from "../../../routes/world-lab";
 
 const load = (signal: AbortSignal) => api<{
   spaces: Space[];
@@ -161,7 +162,7 @@ function Workspace() {
         <p><strong>Baseline:</strong> {space.baseline.summary}</p>
         <p><strong>Future state:</strong> {space.future?.summary ?? "Authoritative specification unavailable."}</p>
         <p><strong>Verification:</strong> {verification.evidence}{" "}
-          {verification.worldId && <Link to="/portal/domains/max-games">Open World lab</Link>}</p>
+          {verification.worldId && <Link to={worldLabReceiptPath(verification.worldId)}>Open World lab</Link>}</p>
         <ul>{space.delta.map(item => <li key={item.requirement}>{item.requirement} ({item.dependency})</li>)}</ul>
         {progress.has(space.id) && <p><strong>Readiness:</strong> {progress.get(space.id)!.force.basis} {progress.get(space.id)!.next}</p>}
         {!!progress.get(space.id)?.force.blockers?.length && <ul aria-label="Readiness blockers">

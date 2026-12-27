@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { executeMiiGraph, executionStatus, namedDependencies, namedGraph, projectResults } from "../../icvs/mii-execution";
-import { resolveSpace, type Space, type SpaceResult } from "../../icvs/mii";
+import { resolveSpace, virtualWorkspaceTarget, type Space, type SpaceResult } from "../../icvs/mii";
+import { supportsTargetOperation } from "../../icvs/mii-space-execution";
+import { localSnapshotEnvironment } from "../../icvs/mii-snapshots";
 
 const target = (name: string) => resolveSpace(name)!;
 const success = { outcome: "passed" as const, evidence: "Synthetic check" };
@@ -76,4 +78,10 @@ it("starts a ready dependent while an unrelated check is still running", async (
     releasePeer();
   }
   expect((await run).completed.size).toBe(3);
+});
+it("limits the Virtual workspace capability to a registered storage check", () => {
+  const scope = { environment: localSnapshotEnvironment, project: virtualWorkspaceTarget };
+  expect(supportsTargetOperation(scope, "registered-check")).toBe(true);
+  for (const forbidden of ["private-proof", "queue-project", "reviewed-project", "commercial-intake"] as const)
+    expect(supportsTargetOperation(scope, forbidden)).toBe(false);
 });
