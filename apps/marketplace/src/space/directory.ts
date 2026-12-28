@@ -1,4 +1,5 @@
 import { parseIntent } from "../../../pages/src/bemax/routing/intent-parser";
+import { chessSpaces } from "../../../../contracts/globe";
 import { activeDistricts } from "../world/districts";
 
 export const destinations = [
@@ -25,6 +26,18 @@ export const destinations = [
     path: d.path,
     description: d.description,
     keywords: d.capabilities.join(" "),
+  })),
+  {
+    name: "MAX-CHESS workspace",
+    path: "/max-chess",
+    description: "Open the board, practice tools, and local tournaments.",
+    keywords: "chess full application play",
+  },
+  ...chessSpaces.map(([name, action, fragment]) => ({
+    name: "MAX-CHESS · " + name,
+    path: "/max-chess#" + fragment,
+    description: action + " in the local Chess workspace.",
+    keywords: "chess",
   })),
   {
     name: "MAX Marketplace",
@@ -92,7 +105,9 @@ export function discover(query: string) {
       case "max-games":
         return destinations.filter(
           (item) =>
-            item.path === "/games#catalog" || item.path === "/world/chess",
+            item.path === "/games#catalog" ||
+            item.path === "/world/chess" ||
+            item.path === "/max-chess",
         );
       case "max-media":
         return destinations.filter((item) => item.path === "/media#catalog");
@@ -126,6 +141,12 @@ export function discover(query: string) {
           "navigate",
         ].includes(w),
     );
+  // A direct match by name should win over a generic description.
+  const direct = destinations.filter(({ name }) => {
+    const terms = name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+    return words.every((word) => terms.includes(word));
+  });
+  if (direct.length) return direct;
   return destinations.filter((item) =>
     words.every((w) =>
       (item.name + " " + item.keywords + " " + item.description)

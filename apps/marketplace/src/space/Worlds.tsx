@@ -9,6 +9,7 @@ import {
 } from "../../../../max-core/world/proof";
 import { ApiError, request, post } from "../api";
 import SceneBoundary from "../world/SceneBoundary";
+import { isSpaceId, mySpacesPath } from "./paths";
 
 const Scene = lazy(
   () => import("../../../pages/src/components/proof-world/WorldScene"),
@@ -162,7 +163,7 @@ export default function Worlds({ guest = false }: { guest?: boolean }) {
   }
   useEffect(() => {
     if (guest) return;
-    if (id && !/^[0-9a-f-]{36}$/.test(id)) {
+    if (id && !isSpaceId(id)) {
       setError("Space not found");
       return;
     }
@@ -220,7 +221,14 @@ export default function Worlds({ guest = false }: { guest?: boolean }) {
           <div className="sp-actions">
             <Link
               className="button"
-              state={{ signInReturn: { to: "/space/mine" } }}
+              state={{
+                signInReturn: {
+                  to:
+                    id && isSpaceId(id)
+                      ? mySpacesPath + "/" + id
+                      : mySpacesPath,
+                },
+              }}
               to="/account"
             >
               Account

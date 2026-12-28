@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 import { createProofWorld } from "../../../../max-core/world/proof";
 import { discover } from "../space/directory";
 import Worlds from "../space/Worlds";
+import { spaceSignInReturn } from "../space/paths";
 
 it("suggests public routes without forwarding staff commands or private targets", () => {
   expect(discover("open MAX Games").map((d) => d.path)).toContain(
@@ -16,9 +17,27 @@ it("suggests public routes without forwarding staff commands or private targets"
   ]);
   expect(discover("open governance")).toEqual([]);
   expect(discover("create a sports game")).toEqual([]);
+  expect(discover("open chess tournament").map((d) => d.path)).toEqual([
+    "/max-chess#tournament",
+  ]);
   expect(discover("open marketplace").map((d) => d.path)).toEqual([
     "/#catalog",
   ]);
+});
+
+it("only returns from sign-in to an internal saved-space path", () => {
+  const path = "/space/mine/" + crypto.randomUUID();
+  expect(spaceSignInReturn(path)).toBe(path);
+  for (const invalid of [
+    "https://example.test" + path,
+    "//example.test" + path,
+    path + "/../..",
+    path + "?returnTo=/portal",
+    path + "\n",
+    "/space/mine/not-a-space",
+  ]) {
+    expect(spaceSignInReturn(invalid)).toBeNull();
+  }
 });
 
 it("resumes saved state, handles a version conflict and clears private content on session expiry", async () => {

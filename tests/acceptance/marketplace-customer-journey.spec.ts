@@ -144,7 +144,21 @@ it.each([false, true, "square", "paypal", "braintree"] as const)("connects sign-
     const cookie = await signIn();
     const headers = { Cookie: cookie };
     expect(await (await market("/api/account", { headers })).json()).toMatchObject({ name: "Test Customer" });
+    let worldPath: string | undefined;
     if (independent === true) {
+      const created = await market("/api/account/spaces", {
+        method: "POST", headers, body: JSON.stringify({ name: "Practice world", key: crypto.randomUUID() }),
+      });
+      expect(created.status).toBe(201);
+      const { world } = await created.json<{world:{id:string}}>();
+      worldPath = "/api/account/spaces/" + world.id;
+      const moved = await market(worldPath, {
+        method: "POST", headers, body: JSON.stringify({version:0, action:{type:"move", direction:"east"}}),
+      });
+      expect(moved.status).toBe(200);
+      expect(await (await market(worldPath, { headers })).json()).toMatchObject({
+        version:1, world:{player:{position:{x:2,y:1}}},
+      });
       for (const invalid of [
         undefined, "invalid", JSON.stringify([grants[0], grants[0]]),
         ...[{ revoked: true }, { until: Date.now() - 1 }, { project: "other" },
@@ -152,6 +166,7 @@ it.each([false, true, "square", "paypal", "braintree"] as const)("connects sign-
       ]) {
         testers = invalid;
         expect((await market("/api/account", { headers })).status).toBe(401);
+        expect((await market(worldPath, { headers })).status).toBe(401);
       }
       testers = JSON.stringify(grants);
     }
@@ -184,6 +199,14 @@ it.each([false, true, "square", "paypal", "braintree"] as const)("connects sign-
     subject = "synthetic-second";
     const other = { Cookie: await signIn() };
     expect((await market("/api/account", { headers: other })).status).toBe(200);
+    if (worldPath) {
+      expect(await (await market("/api/account/spaces", { headers: other })).json()).toEqual([]);
+      expect((await market(worldPath, { headers: other })).status).toBe(404);
+      expect((await market(worldPath, {
+        method:"POST", headers:other,
+        body:JSON.stringify({version:1, action:{type:"advance"}}),
+      })).status).toBe(404);
+    }
     expect(await (await market("/api/orders", { headers: other })).json()).toEqual([]);
     expect((await market(`/api/orders/${orderId}`, { headers: other })).status).toBe(404);
     expect(await (await market("/api/library", { headers: other })).json()).toEqual([]);
@@ -205,5 +228,6 @@ it.each([false, true, "square", "paypal", "braintree"] as const)("connects sign-
     }
     await market("/api/auth/logout", { method: "POST", headers });
     expect((await market("/api/account", { headers })).status).toBe(401);
+    if (worldPath) expect((await market(worldPath, { headers })).status).toBe(401);
   } finally { vi.unstubAllGlobals(); }
 });

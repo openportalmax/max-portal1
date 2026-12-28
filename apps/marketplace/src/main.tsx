@@ -1,3 +1,4 @@
+import { spaceSignInReturn } from "./space/paths";
 import { Cart } from "./components/Cart";
 import SportsReports from "./components/SportsReports";
 import { browseQuery, catalogSearch, collections, commerceReturn, isSlug, readBrowse } from "./world/commerce/catalog";
@@ -68,8 +69,9 @@ type SignInReturn = { to: string; focus?: string };
 function signInReturn(value: unknown): SignInReturn | null {
   if (!value || typeof value !== "object") return null;
   const { to, focus } = value as Partial<SignInReturn>;
-  if (to === "/space/mine") return { to };
   if (typeof to !== "string" || to.length > 1300) return null;
+  const space = spaceSignInReturn(to);
+  if (space) return { to: space };
   if (/^\/product\/[A-Za-z0-9_-]+$/.test(to)) return { to };
   const match = /^\/([a-z]*)(\?[^#]*)?#catalog$/.exec(to);
   if (!match || (match[1] && !categories.some(([key]) => key === match[1]))) return null;
@@ -576,6 +578,9 @@ function Account() {
           <AccountProfile key={state.data.id} account={state.data} busy={busy} setBusy={setBusy} setMessage={setMessage} reload={state.reload} />
           <p>
             <Link to="/library">Your library →</Link>
+          </p>
+          <p>
+            <Link to={(destination && spaceSignInReturn(destination.to)) || "/space/mine"}>Open my spaces →</Link>
           </p>
           <button
             onClick={async () => {
