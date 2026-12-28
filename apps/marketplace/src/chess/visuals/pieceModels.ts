@@ -47,7 +47,9 @@ export function createPieceModels(id: BoardAppearance["collection"], software: b
     const orb = (r: number) => machined ? new THREE.OctahedronGeometry(r, 0) : new THREE.SphereGeometry(r, segments, software ? 8 : 14);
     const torus = (r: number, tube: number) => new THREE.TorusGeometry(r, tube, software ? 4 : 8, segments);
 
-    part(cylinder(stepped ? .34 : .31, .36, carved ? .12 : .10), 1, 0, .06);
+    // Seat every foot flush with the tile and give pawns more breathing room.
+    const footRadius = type === "p" ? .325 : type === "k" || type === "q" ? .38 : .36;
+    part(cylinder(stepped ? .34 : .31, footRadius, .12), 1, 0, .06);
     part(cylinder(.28, .31, .08), 0, 0, .14);
     for (let j = 0; j < recipe.bands; j++) {
       part(torus(.31 - j * .024, .014), j === 1 ? 1 : 2, 0, .112 + j * .029).rotation.x = Math.PI / 2;

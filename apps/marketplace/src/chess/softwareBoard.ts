@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { playingSurface } from "./visuals/boardStage";
 
 // CPU depth buffer for the Arena's opaque meshes. Keep the same scene, camera,
 // raycasting and motion timeline on devices without a WebGL2 context.
@@ -12,6 +13,7 @@ export class SoftwareBoard {
   }
   private frame!: ImageData;
   private depth!: Float32Array;
+  private receivers!: Uint8Array;
   private vertices = new Float32Array(0);
 
   private backdrop?: {
@@ -19,6 +21,7 @@ export class SoftwareBoard {
     motion: object;
     pixels: Uint8ClampedArray;
     depth: Float32Array;
+    receivers: Uint8Array;
   };
 
   invalidate() {
@@ -31,6 +34,7 @@ export class SoftwareBoard {
     const w = this.domElement.width = Math.round(width * scale);
     const h = this.domElement.height = Math.round(height * scale);
     this.frame = this.ctx.createImageData(w, h);
+    this.receivers = new Uint8Array(w * h);
     this.depth = new Float32Array(w * h);
   }
 
@@ -47,7 +51,17 @@ export class SoftwareBoard {
     const tint = key?.color.clone().convertLinearToSRGB().lerp(new THREE.Color(1,1,1), .58) ?? new THREE.Color(1,1,1);
     const half = camera.position.clone().normalize().add(light).normalize();
     const { width, height, data } = this.frame;
-    const rasterize = (mesh: THREE.Object3D) => {
+    // Project silhouettes along the same key as native shadows. Only visible
+    // tile pixels receive them, once per pixel even when several parts overlap.
+    const dxLight = light.x / light.y;
+    const dzLight = light.z / light.y;
+    const shadowVP = vp.clone().multiply(new THREE.Matrix4().set(
+      1, -dxLight, 0, dxLight * playingSurface,
+      0, 0, 0, playingSurface,
+      0, -dzLight, 1, dzLight * playingSurface,
+      0, 0, 0, 1,
+    ));
+    const rasterize = (mesh: THREE.Object3D, shadow = false) => {
       if (!(mesh instanceof THREE.Mesh) || mesh.geometry.type === "PlaneGeometry") return;
       const geometry: THREE.BufferGeometry = mesh.geometry;
       const { position, normal: normals } = geometry.attributes;
@@ -59,7 +73,8 @@ export class SoftwareBoard {
       const metalness = lit ? material.metalness : 0;
       const gloss = (1 - roughness) * (55 + 126 * metalness);
       const exponent = 12 + (1 - roughness) * 31;
-      projection.multiplyMatrices(vp, mesh.matrixWorld);
+      const receiver = mesh.userData.tileSurface ? 1 : 0;
+      projection.multiplyMatrices(shadow ? shadowVP : vp, mesh.matrixWorld);
       normal.getNormalMatrix(mesh.matrixWorld);
       if (this.vertices.length < position.count * 5) this.vertices = new Float32Array(position.count * 5);
       const points = this.vertices;
@@ -69,6 +84,7 @@ export class SoftwareBoard {
         points[j] = (1 + v.x) * width / 2;
         points[j+1] = (1 - v.y) * height / 2;
         points[j+2] = v.z;
+        if (shadow) continue;
         v.fromBufferAttribute(normals, i).applyNormalMatrix(normal);
         points[j+3] = lit ? .46 + .62 * Math.max(0, v.dot(light)) : 1;
         points[j+4] = gloss ? gloss * Math.pow(Math.max(0, v.dot(half)), exponent) : 0;
@@ -95,9 +111,17 @@ export class SoftwareBoard {
             const w = 1-u-t;
             if (u < 0 || t < 0 || w < 0) continue;
             const index = row*width + col;
+            if (shadow) {
+              if (this.receivers[index]) {
+                this.receivers[index] = 0;
+                for (let channel = 0; channel < 3; channel++) data[index*4 + channel] *= .73;
+              }
+              continue;
+            }
             const z = w*points[a+2]+u*points[b+2]+t*points[c+2];
             if (z >= this.depth[index]) continue;
             this.depth[index] = z;
+            this.receivers[index] = receiver;
             const diffuse = 255*(w*points[a+3]+u*points[b+3]+t*points[c+3]);
             const shine = w*points[a+4]+u*points[b+4]+t*points[c+4];
             data[index*4] = color.r*diffuse + shine*tint.r;
@@ -108,21 +132,30 @@ export class SoftwareBoard {
       }
     };
 
+    const cast = (mesh: THREE.Object3D) => {
+      if (mesh.castShadow && mesh.userData.finish !== undefined) rasterize(mesh, true);
+    };
+
     // A move only changes the mover, castling rook and captured piece.
-    // Cache both buffers so stationary pieces still occlude the moving ones.
+    // Cache static shadows and receivers so stationary pieces still occlude the moving ones.
     if (this.backdrop && this.backdrop.motion === motion && this.backdrop.projection.equals(vp)) {
       data.set(this.backdrop.pixels);
       this.depth.set(this.backdrop.depth);
+      this.receivers.set(this.backdrop.receivers);
     } else {
       this.depth.fill(Infinity);
+      this.receivers.fill(0);
       const bg = scene.background instanceof THREE.Color ? scene.background.getHex() : 0x101e1d;
       new Uint32Array(data.buffer).fill(0xff000000 | ((bg & 255) << 16) | (bg & 0xff00) | (bg >> 16));
       for (const group of moving) group.visible = false;
       scene.traverseVisible(rasterize);
+      scene.traverseVisible(cast);
       for (const group of moving) group.visible = true;
-      this.backdrop = motion ? { projection: vp, motion, pixels: data.slice(), depth: this.depth.slice() } : undefined;
+      this.backdrop = motion ? { projection: vp, motion, pixels: data.slice(), depth: this.depth.slice(),
+        receivers: this.receivers.slice() } : undefined;
     }
     for (const group of moving) group.traverseVisible(rasterize);
+    for (const group of moving) group.traverseVisible(cast);
     this.ctx.putImageData(this.frame, 0, 0);
   }
 }

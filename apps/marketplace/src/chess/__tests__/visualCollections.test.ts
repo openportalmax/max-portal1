@@ -1,7 +1,7 @@
 import { Chess, type PieceSymbol } from "chess.js";
-import { Box3, Group, Mesh, Vector3 } from "three";
+import { Box3, Group, Mesh, Raycaster, Vector3 } from "three";
 import { expect, it } from "vitest";
-import { createBoardCamera, createBoardStage } from "../visuals/boardStage";
+import { createBoardCamera, createBoardStage, playingSurface } from "../visuals/boardStage";
 import { adjacentMove, applyMoveFrame, captureSquare, originFor } from "../visuals/moveAnimation";
 import { createPieceModels } from "../visuals/pieceModels";
 import { boardFinishes, collections, defaultAppearance, environments } from "../visuals/presets";
@@ -58,7 +58,9 @@ it("builds each original collection in both renderer budgets, with shared geomet
         expect(a.map(mesh => mesh.geometry)).toEqual(b.map(mesh => mesh.geometry));
         expect(a[0].material).not.toBe(b[0].material);
         for (const piece of [white, black]) {
-          const size = new Box3().setFromObject(piece).getSize(new Vector3());
+          const bounds = new Box3().setFromObject(piece);
+          expect(bounds.min.y).toBeCloseTo(0, 6);
+          const size = bounds.getSize(new Vector3());
           expect(size.x).toBeLessThan(.97);
           expect(size.z).toBeLessThan(.97);
           expect(size.y).toBeGreaterThan(.8);
@@ -120,4 +122,36 @@ it("animates only consecutive authoritative moves, with both castling squares an
   expect(ghost.scale.x).toBeLessThan(1);
   applyMoveFrame([{ piece: mover, from, to, lift: .5 }], layer, 1);
   expect(mover.position.toArray()).toEqual(to.toArray());
+});
+
+it.each([false, true])("seats all 64 beveled tiles edge to edge and picks through the camera (native=%s)", native => {
+  const stage = createBoardStage(native);
+  stage.apply(defaultAppearance);
+  stage.scene.updateMatrixWorld();
+  const tiles = [...stage.tiles.values()];
+  expect(tiles).toHaveLength(64);
+  const camera = createBoardCamera(0);
+  camera.updateMatrixWorld();
+  const ray = new Raycaster();
+  for (const [square, tile] of stage.tiles) {
+    const x = square.charCodeAt(0) - 97 - 3.5;
+    const z = 4.5 - Number(square[1]);
+    tile.geometry.computeBoundingBox();
+    const box = tile.geometry.boundingBox!.clone().applyMatrix4(tile.matrixWorld);
+    expect([box.min.x, box.max.x, box.min.z, box.max.z]).toEqual([x-.5, x+.5, z-.5, z+.5]);
+    expect(box.min.y).toBeCloseTo(-.17, 6);
+    expect(box.max.y).toBeCloseTo(playingSurface, 6);
+    for (const offset of [0, -.48, .48]) {
+      const target = new Vector3(x + offset, playingSurface, z);
+      ray.set(camera.position, target.sub(camera.position).normalize());
+      const hit = ray.intersectObjects(tiles, false)[0];
+      expect(hit.object).toBe(tile);
+      if (offset === 0) expect(hit.point.y).toBeCloseTo(playingSurface, 6);
+      else expect(hit.point.y).toBeLessThan(playingSurface);
+    }
+    // Side-on hit below the bevel, above the backing.
+    ray.set(new Vector3(x + 1, -.14, z), new Vector3(-1, 0, 0));
+    expect(ray.intersectObject(tile, false)[0].point.x).toBeCloseTo(x + .5);
+  }
+  stage.dispose();
 });

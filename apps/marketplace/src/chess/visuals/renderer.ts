@@ -25,7 +25,13 @@ export function createBoardRenderer(software: boolean): Renderer {
     };
   }
 
-  const handle = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  // Probe the actual canvas with Three's context attributes. On GPU-disabled
+  // clients, enter the existing recovery flow before constructing a renderer.
+  const canvas = document.createElement("canvas");
+  if (typeof WebGL2RenderingContext === "undefined" || !canvas.getContext("webgl2", { alpha: true, antialias: true })) {
+    throw new Error("WebGL2 is unavailable");
+  }
+  const handle = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   handle.outputColorSpace = THREE.SRGBColorSpace;
   handle.shadowMap.enabled = true;
   handle.shadowMap.type = THREE.PCFShadowMap;

@@ -4,7 +4,38 @@ import { surface } from "./materials";
 import { boardFinishes, environments, type BoardAppearance } from "./presets";
 
 const halfBoard = 3.5;
+export const playingSurface = -.052;
 const tileHeight = -.105;
+const tileTop = playingSurface - tileHeight;
+const bedTop = -.17;
+
+// Adjacent tiles meet at the shoulder. Split the two bevels so each catches
+// the key light independently, even in the software renderer.
+function createTile() {
+  const vertices: number[] = [];
+  function ring(r: number, y: number) {
+    return [[-r,y,-r], [-r,y,r], [r,y,r], [r,y,-r]];
+  }
+  function quad(a: number[], b: number[], c: number[], d: number[]) {
+    vertices.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  const bottom = ring(.5, bedTop - tileHeight);
+  const top = ring(.46, tileTop);
+  let lower = bottom;
+  for (const upper of [ring(.5, .009), ring(.488, .034), top]) {
+    for (let i = 0; i < 4; i++) {
+      const next = (i + 1) % 4;
+      quad(lower[i], lower[next], upper[next], upper[i]);
+    }
+    lower = upper;
+  }
+  quad(top[0], top[1], top[2], top[3]);
+  quad(bottom[3], bottom[2], bottom[1], bottom[0]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 // A tiny horizontal offset preserves a stable up direction at the orbit pole.
 // The board stays on the XZ plane; players can orbit away from this plan view.
@@ -27,10 +58,11 @@ export function createBoardStage(native: boolean) {
   const key = new THREE.DirectionalLight(0xffffff, 2.45);
   key.position.set(-5, 15, 8);
   key.castShadow = native;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
   key.shadow.camera.updateProjectionMatrix();
-  key.shadow.bias = -.00025;
+  key.shadow.bias = -.00012;
+  key.shadow.normalBias = .006;
   const fill = new THREE.DirectionalLight(0xffffff, 1.2);
   fill.position.set(8, 8, -8);
   const rim = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -54,13 +86,13 @@ export function createBoardStage(native: boolean) {
   const ground = mesh(new THREE.PlaneGeometry(80,80), materials.floor, scene, 0,-.58,0);
   ground.rotation.x = -Math.PI / 2;
   ground.castShadow = false;
-  mesh(new THREE.BoxGeometry(8.82,.18,8.82), materials.frame, scene, 0,-.35,0);
-  mesh(new THREE.BoxGeometry(8.58,.16,8.58), materials.inlay, scene, 0,-.23,0);
-  mesh(new THREE.BoxGeometry(8.66,.035,8.66), materials.accent, scene, 0,-.29,0);
-  mesh(new THREE.BoxGeometry(8.10,.045,8.10), materials.accent, scene, 0,-.13,0);
+  mesh(new THREE.BoxGeometry(8.82,.125,8.82), materials.frame, scene, 0,-.3625,0);
+  mesh(new THREE.BoxGeometry(8.58,.075,8.58), materials.inlay, scene, 0,-.2375,0);
+  mesh(new THREE.BoxGeometry(8.66,.025,8.66), materials.accent, scene, 0,-.2875,0);
+  mesh(new THREE.BoxGeometry(8.10,.03,8.10), materials.accent, scene, 0,bedTop - .015,0);
   const stud = new THREE.CylinderGeometry(.078,.078,.018,12);
   for (const x of [-4.16, 4.16]) for (const z of [-4.16, 4.16]) {
-    mesh(stud, materials.accent, scene, x, -.146, z);
+    mesh(stud, materials.accent, scene, x, -.191, z);
   }
 
   const stages = {
@@ -92,15 +124,16 @@ export function createBoardStage(native: boolean) {
     mesh(strips, materials.accent, stages.simulation, 0, -.47, i).rotation.y = Math.PI/2;
   }
 
-  const tiles = new Map<Square, THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>>();
+  const tiles = new Map<Square, THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>>();
   const grains = new Map<Square, THREE.Group>();
-  const tileShape = new THREE.BoxGeometry(.995,.105,.995);
+  const tileShape = createTile();
   const grainShape = new THREE.BoxGeometry(.62,.001,.017);
   for (let rank = 1; rank <= 8; rank++) for (let file = 0; file < 8; file++) {
     const square = `${"abcdefgh"[file]}${rank}` as Square;
     const light = (file + rank - 1) % 2 === 1;
     const tile = mesh(tileShape, light ? materials.light : materials.dark, scene, file - halfBoard, tileHeight, 4.5 - rank);
     tile.userData.square = square;
+    tile.userData.tileSurface = true;
     tile.userData.base = tile.material;
     tiles.set(square, tile);
     const grain = new THREE.Group();
@@ -109,10 +142,11 @@ export function createBoardStage(native: boolean) {
     for (let stripe = 0; stripe < 2; stripe++) {
       const offset = stripe ? -.13 : .10;
       const detail = mesh(grainShape, light ? materials.grainLight : materials.grainDark, grain,
-        (seed % 7 - 3) * .032, .0535, offset + (seed % 5 - 2) * .048);
+        (seed % 7 - 3) * .032, tileTop + .0005, offset + (seed % 5 - 2) * .048);
       detail.scale.x = .37 + ((seed + stripe * 3) % 7) * .068;
       detail.rotation.y = (seed % 5 - 2) * .055;
       detail.castShadow = false;
+      detail.userData.tileSurface = true;
       detail.raycast = () => {};
     }
     grains.set(square, grain);

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Chess, Color, Move, PieceSymbol, Square } from "chess.js";
-import { boardCamera, createBoardCamera, createBoardStage } from "./visuals/boardStage";
+import { boardCamera, createBoardCamera, createBoardStage, playingSurface } from "./visuals/boardStage";
 import { createPieceModels } from "./visuals/pieceModels";
 import { type BoardAppearance } from "./visuals/presets";
 import AppearanceControls from "./visuals/AppearanceControls";
@@ -142,7 +142,7 @@ export default function ChessScene(props: Props) {
           if (victim) {
             const ghost = victim.clone();
             ghost.position.copy(tiles.get(taken)!.position);
-            ghost.position.y = -.052;
+            ghost.position.y = playingSurface;
             ghost.traverse(mesh => { delete mesh.userData.square; });
             captured.add(ghost);
           }
@@ -157,7 +157,7 @@ export default function ChessScene(props: Props) {
           instance.userData = { square: piece.square, kind, side: piece.color };
           kit.dress(instance, kind, piece.color);
           const tile = tiles.get(piece.square)!;
-          instance.position.set(tile.position.x, -.052, tile.position.z);
+          instance.position.set(tile.position.x, playingSurface, tile.position.z);
           const from = forward && originFor(forward, piece.square);
           if (from) {
             const to = instance.position.clone();
