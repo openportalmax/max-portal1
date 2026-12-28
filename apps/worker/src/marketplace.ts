@@ -1,3 +1,4 @@
+import { customerSpaces } from "./customer-spaces";
 import { globe, type City } from "../../../contracts/globe";
 import type { Identity } from "../../../max-core/identity/Identity";
 import { commercialClearance, hasCommercialClearance } from "../../../icvs/mmos/marketplace-hold";
@@ -169,6 +170,8 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     return json({ error: "Not found" }, 404);
   const user = await customer(request, env);
   if (!user) return json({ error: "Sign in to your MAX account" }, 401);
+  if (path === "/api/account/spaces" || path.startsWith("/api/account/spaces/"))
+    return customerSpaces(request, env.DB, user.id);
   if (path === "/api/account/world") {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
     // Only the authenticated customer can inspect their own local persona.

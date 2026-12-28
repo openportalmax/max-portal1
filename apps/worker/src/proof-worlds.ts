@@ -1,8 +1,9 @@
+import { parseAction } from "./world-action.js";
 import { staffIdentity } from "./access.js";
 import { readObject } from "./customer-auth.js";
 import { providerConfig, routeProvider } from "./providers.js";
 import { liveWriter } from "./session-write.js";
-import { applyWorldAction, createProofWorld, guideResponse, worldSimulation, type ProofWorld, type WorldAction } from "../../../max-core/world/proof.js";
+import { applyWorldAction, createProofWorld, guideResponse, worldSimulation, type ProofWorld } from "../../../max-core/world/proof.js";
 import type { Env } from "./types.js";
 
 type Row = { id: string; world_name: string; player_name: string; version: number; state_json: string; updated_at?: string };
@@ -11,19 +12,6 @@ const name = (value: unknown): value is string => typeof value === "string" && v
 function response(row: Row) {
   const world = JSON.parse(row.state_json) as ProofWorld;
   return { world, version: row.version, guideResponse: guideResponse(world) };
-}
-function parseAction(raw: unknown): WorldAction | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const action = raw as Record<string, unknown>;
-  if (action.type === "enable-agent" && Object.keys(action).length === 1) return { type: "enable-agent" };
-  if (action.type === "enter" && Object.keys(action).length === 1) return { type: "enter" };
-  if (action.type === "advance" && Object.keys(action).length === 1) return { type: "advance" };
-  if (Object.keys(action).length !== 2) return null;
-  if (action.type === "move" && typeof action.direction === "string" && ["north", "south", "east", "west"].includes(action.direction))
-    return { type: "move", direction: action.direction as "north" | "south" | "east" | "west" };
-  if (action.type === "interact" && typeof action.choice === "string" && ["greet", "help"].includes(action.choice))
-    return { type: "interact", choice: action.choice as "greet" | "help" };
-  return null;
 }
 async function body(request: Request): Promise<Record<string, unknown> | Response> {
   try { return await readObject(request, 4096); }

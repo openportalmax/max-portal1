@@ -92,6 +92,7 @@ it("does not grant customer records to anonymous visitors or authenticated staff
   expect((await portal("/api/session", governor)).status).toBe(200);
   for (const path of [
     "/api/account",
+    "/api/account/spaces",
     "/api/orders",
     "/api/library",
     "/api/downloads",
@@ -110,10 +111,50 @@ it("rechecks customer session expiry on every protected read", async () => {
     .run();
   for (const path of [
     "/api/account",
+    "/api/account/spaces",
     "/api/orders",
     "/api/library",
     "/api/downloads",
   ]) {
     expect((await market(path, customer)).status, path).toBe(401);
   }
+});
+
+it("keeps persistent spaces private and applies each world revision once", async () => {
+  const other = randomToken();
+  const fresh = randomToken();
+  const customer = { Cookie: "max_session=" + fresh };
+  await bindings.DB.prepare("INSERT INTO customer_sessions(token_hash,customer_id,expires_at) VALUES(?,'buyer',?)").bind(await sha256(fresh), Date.now()+600_000).run();
+  await bindings.DB.batch([
+    bindings.DB.prepare("INSERT INTO customer_accounts(id,identity_subject,name) VALUES('other','second','Other')"),
+    bindings.DB.prepare("INSERT INTO customer_sessions(token_hash,customer_id,expires_at) VALUES(?,'other',?)")
+      .bind(await sha256(other), Date.now() + 600_000),
+  ]);
+  const path = "/api/account/spaces";
+  const second = { Cookie: "max_session=" + other };
+  function write(url: string, session: typeof customer, body: unknown) {
+    return marketplaceWorker.fetch(new Request(origin + url, {
+      method: "POST", headers: { ...session, Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }), { ...bindings, ALLOWED_ORIGINS: origin, MARKETPLACE_ORIGIN: origin });
+  }
+  expect((await market(path, {})).status).toBe(401);
+  const input = { name: "First world", key: crypto.randomUUID() };
+  expect((await write(path, customer, {...input, owner:"other"})).status).toBe(400);
+  const created = await write(path, customer, input);
+  expect(created.status).toBe(201);
+  const initial = await created.json<{world:{id:string}}>();
+  expect(await (await write(path, customer, input)).json()).toEqual(initial);
+  const url = path + "/" + initial.world.id;
+  const move = {version:0, action:{type:"move", direction:"east"}};
+  expect(await (await market(path, second)).json()).toEqual([]);
+  expect((await market(url, second)).status).toBe(404);
+  expect((await write(url, second, move)).status).toBe(404);
+  expect((await write(url, customer, {version:0, action:{type:"enable-agent"}})).status).toBe(400);
+  expect((await write(url, customer, move)).status).toBe(200);
+  expect((await write(url, customer, move)).status).toBe(409);
+  expect(await (await market(url, customer)).json()).toMatchObject({
+    version:1, world:{player:{position:{x:2,y:1}}},
+  });
+  expect(await (await market(path, customer)).json()).toEqual([{id:initial.world.id, name:input.name, version:1}]);
 });

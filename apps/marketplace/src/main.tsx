@@ -29,6 +29,7 @@ import "./style.css";
 import "./components/marketplace-world.css";
 import { isString, useTabDraft } from "../../pages/src/hooks/useTabDraft";
 
+const SpacePortal = lazy(() => import("./space/SpacePortal"));
 const MaxChess = lazy(() => import("./chess/MaxChess"));
 const MarketplaceWorld = lazy(() => import("./components/MarketplaceWorld").then(module => ({ default: module.MarketplaceWorld })));
 const WorldExperience = lazy(() => import("./world/WorldExperience"));
@@ -67,6 +68,7 @@ type SignInReturn = { to: string; focus?: string };
 function signInReturn(value: unknown): SignInReturn | null {
   if (!value || typeof value !== "object") return null;
   const { to, focus } = value as Partial<SignInReturn>;
+  if (to === "/space/mine") return { to };
   if (typeof to !== "string" || to.length > 1300) return null;
   if (/^\/product\/[A-Za-z0-9_-]+$/.test(to)) return { to };
   const match = /^\/([a-z]*)(\?[^#]*)?#catalog$/.exec(to);
@@ -886,6 +888,7 @@ function MarketplaceExperience() {
           <NavLink to="/hud">HUD</NavLink>
           {!immersiveRoute && <NavLink to="/art/studio">Art Studio</NavLink>}
           <NavLink to="/max-chess">MAX-CHESS</NavLink>
+          <NavLink to="/space">Space Portal</NavLink>
           <NavLink to="/world">MAX World</NavLink>
         </nav>
         {!immersiveRoute && <button className="world-return" type="button" onClick={() => { setWorldOpen(value => !value); window.scrollTo(0, 0); }}>{worldOpen ? "Return to page" : "Explore 3D world"}</button>}
@@ -951,7 +954,12 @@ function MarketplaceExperience() {
   </>;
 }
 
-function App() { return <BrowserRouter><MarketplaceExperience /></BrowserRouter>; }
+function App() { return <BrowserRouter>
+  <Routes>
+    <Route path="/space/*" element={<Suspense fallback={<p role="status">Opening MAX Space Portal…</p>}><SpacePortal /></Suspense>} />
+    <Route path="*" element={<MarketplaceExperience />} />
+  </Routes>
+</BrowserRouter>; }
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

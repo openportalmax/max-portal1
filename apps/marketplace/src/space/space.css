@@ -1,0 +1,116 @@
+.space-entry {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 10% 20%, #204233, transparent 55%), #091513;
+  overflow-wrap: anywhere;
+}
+.space-entry > nav,
+.sp-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 1rem 0;
+}
+.space-entry > nav {
+  margin: 0;
+  padding: 20px 5vw;
+  border-bottom: 1px solid var(--line);
+  gap: clamp(12px, 3vw, 40px);
+}
+.space-entry .logo {
+  margin-right: auto;
+}
+.space-entry main {
+  max-width: 1260px;
+  outline: none;
+}
+.space-entry h1 {
+  font:
+    800 clamp(2rem, 5vw, 4rem)/1.1 Manrope,
+    sans-serif;
+  letter-spacing: -0.04em;
+  margin: 0.4em 0;
+}
+.space-entry input:not([type="radio"], [type="checkbox"]) {
+  display: block;
+  width: min(100%, 620px);
+  background: #071916;
+  color: white;
+  padding: 14px;
+  border: 1px solid #759487;
+  border-radius: 10px;
+  margin: 12px 0;
+}
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 16px;
+}
+.sp-card {
+  padding: clamp(16px, 2vw, 26px);
+  background: #152c27;
+  border: 1px solid #406055;
+  border-radius: 18px;
+  min-width: 0;
+}
+.sp-card strong,
+.space-entry dt {
+  color: #ffe6a6;
+  font-size: 1.15rem;
+}
+.sp-card p,
+.space-entry dd {
+  color: #c1d6cf;
+  line-height: 1.5;
+  margin: 0.6rem 0;
+}
+.space-entry summary {
+  cursor: pointer;
+  margin: 24px 0;
+}
+.space-entry a:hover {
+  text-decoration: underline;
+}
+.space-entry .button:first-child {
+  background: var(--moss);
+  color: #11231c;
+}
+.sp-map {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  margin: auto;
+  max-width: 390px;
+}
+.sp-map span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: #24504a;
+  border-radius: 10%;
+  color: #ffe6a6;
+  font-size: clamp(14px, 2vw, 25px);
+}
+.space-entry canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+@media (max-width: 620px) {
+  .space-entry .logo {
+    width: 100%;
+  }
+  .space-entry > nav {
+    font-size: 13px;
+  }
+}
+
+.space-entry .logo span {
+  display: block;
+  max-width: none;
+  font-size: 11px;
+  color: #c5db9a;
+}
+.space-entry .sp-card button {
+  text-transform: capitalize;
+}
